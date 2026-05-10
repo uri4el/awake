@@ -57,8 +57,8 @@ class CaffeinateManager {
     /// Count all caffeinate processes system-wide
     static func globalCaffeinateCount() -> Int {
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-        proc.arguments = ["-c", "caffeinate"]
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.arguments = ["-c", "pgrep caffeinate | wc -l"]
         let pipe = Pipe()
         proc.standardOutput = pipe
         proc.standardError = Pipe()
@@ -140,11 +140,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                                         width: colored.size.width, height: colored.size.height)
                 colored.draw(in: symbolRect)
             } else {
-                let tinted = symbol.copy() as! NSImage
-                tinted.isTemplate = true
-                let symbolRect = NSRect(x: 0, y: (rect.height - tinted.size.height) / 2,
-                                        width: tinted.size.width, height: tinted.size.height)
-                tinted.draw(in: symbolRect)
+                let grayed = symbol.copy() as! NSImage
+                grayed.isTemplate = false
+                grayed.lockFocus()
+                NSColor.white.withAlphaComponent(0.7).set()
+                NSRect(origin: .zero, size: grayed.size).fill(using: .sourceAtop)
+                grayed.unlockFocus()
+                let symbolRect = NSRect(x: 0, y: (rect.height - grayed.size.height) / 2,
+                                        width: grayed.size.width, height: grayed.size.height)
+                grayed.draw(in: symbolRect)
             }
 
             // Draw red badge with count (top-right corner)
