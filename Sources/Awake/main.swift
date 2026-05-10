@@ -16,7 +16,7 @@ class CaffeinateManager {
         guard process == nil || process?.isRunning == false else { return }
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
-        proc.arguments = ["-s"]
+        proc.arguments = ["-dis"]
         proc.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async { self?.handleTermination() }
         }
@@ -60,7 +60,6 @@ class CaffeinateManager {
 class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let manager = CaffeinateManager()
-    private let icon = "☕"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -94,13 +93,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateIcon() {
         guard let button = statusItem.button else { return }
-        let attrs: [NSAttributedString.Key: Any]
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         if manager.isEnabled {
-            attrs = [.foregroundColor: NSColor.systemBlue]
+            let image = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Awake enabled")!
+                .withSymbolConfiguration(config)!
+            let colored = image.copy() as! NSImage
+            colored.isTemplate = false
+            colored.lockFocus()
+            NSColor.systemBlue.set()
+            NSRect(origin: .zero, size: colored.size).fill(using: .sourceAtop)
+            colored.unlockFocus()
+            button.image = colored
         } else {
-            attrs = [.foregroundColor: NSColor.secondaryLabelColor]
+            let image = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Awake disabled")!
+                .withSymbolConfiguration(config)!
+            image.isTemplate = true
+            button.image = image
         }
-        button.attributedTitle = NSAttributedString(string: icon, attributes: attrs)
+        button.title = ""
     }
 }
 
