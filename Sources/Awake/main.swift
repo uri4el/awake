@@ -106,6 +106,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 // MARK: - Main
 
+// Single-instance check: kill any other running Awake processes
+let myPid = ProcessInfo.processInfo.processIdentifier
+let pgrep = Process()
+pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+pgrep.arguments = ["-f", "Awake"]
+let pipe = Pipe()
+pgrep.standardOutput = pipe
+try? pgrep.run()
+pgrep.waitUntilExit()
+let data = pipe.fileHandleForReading.readDataToEndOfFile()
+if let output = String(data: data, encoding: .utf8) {
+    for line in output.split(separator: "\n") {
+        if let pid = Int32(line.trimmingCharacters(in: .whitespaces)), pid != myPid {
+            kill(pid, SIGTERM)
+        }
+    }
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
