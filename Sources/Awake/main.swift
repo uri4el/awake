@@ -85,8 +85,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         guard let button = statusItem.button else { return }
-        button.action = #selector(toggle)
         button.target = self
+        button.action = #selector(handleClick)
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
         if manager.isEnabled {
             manager.start()
@@ -105,6 +106,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         manager.stop()
     }
 
+    @objc private func handleClick() {
+        let event = NSApp.currentEvent!
+        if event.type == .rightMouseUp {
+            killAll()
+        } else {
+            toggle()
+        }
+    }
+
     @objc private func toggle() {
         if manager.isEnabled {
             manager.isEnabled = false
@@ -114,6 +124,28 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             manager.isEnabled = true
             manager.start()
             manager.startWatchdog()
+        }
+        updateIcon()
+    }
+
+    private func killAll() {
+        // Disable widget
+        manager.isEnabled = false
+        manager.stop()
+        manager.startWatchdog()
+        // Kill ALL caffeinate processes system-wide
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        proc.arguments = ["caffeinate"]
+        proc.standardError = Pipe()
+        try? proc.run()
+        proc.waitUntilExit()
+        // Clean up any kiro PID files
+        let fm = FileManager.default
+        if let files = try? fm.contentsOfDirectory(atPath: "/tmp") {
+            for f in files where f.hasPrefix("kiro-caffeinate-") {
+                try? fm.removeItem(atPath: "/tmp/\(f)")
+            }
         }
         updateIcon()
     }
