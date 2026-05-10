@@ -53,6 +53,26 @@ class CaffeinateManager {
             start()
         }
     }
+
+    /// Count all caffeinate processes system-wide
+    static func globalCaffeinateCount() -> Int {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        proc.arguments = ["-c", "caffeinate"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = Pipe()
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            if let str = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               let count = Int(str) {
+                return count
+            }
+        } catch {}
+        return 0
+    }
 }
 
 // MARK: - AppDelegate
@@ -60,6 +80,7 @@ class CaffeinateManager {
 class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let manager = CaffeinateManager()
+    private var pollTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -72,9 +93,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         manager.startWatchdog()
         updateIcon()
+
+        // Poll every 5 seconds to update badge count
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+            self?.updateIcon()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        pollTimer?.invalidate()
         manager.stop()
     }
 
@@ -93,23 +120,59 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateIcon() {
         guard let button = statusItem.button else { return }
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-        if manager.isEnabled {
-            let image = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Awake enabled")!
-                .withSymbolConfiguration(config)!
-            let colored = image.copy() as! NSImage
-            colored.isTemplate = false
-            colored.lockFocus()
-            NSColor.systemBlue.set()
-            NSRect(origin: .zero, size: colored.size).fill(using: .sourceAtop)
-            colored.unlockFocus()
-            button.image = colored
-        } else {
-            let image = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Awake disabled")!
-                .withSymbolConfiguration(config)!
-            image.isTemplate = true
-            button.image = image
+        let count = CaffeinateManager.globalCaffeinateCount()
+        let iconSize = NSSize(width: 22, height: 22)
+        let image = NSImage(size: iconSize, flipped: false) { rect in
+            // Draw coffee icon
+            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+            let symbolName = "cup.and.saucer.fill"
+            guard let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+                .withSymbolConfiguration(config) else { return false }
+
+            if self.manager.isEnabled {
+                let colored = symbol.copy() as! NSImage
+                colored.isTemplate = false
+                colored.lockFocus()
+                NSColor.systemBlue.set()
+                NSRect(origin: .zero, size: colored.size).fill(using: .sourceAtop)
+                colored.unlockFocus()
+                let symbolRect = NSRect(x: 0, y: (rect.height - colored.size.height) / 2,
+                                        width: colored.size.width, height: colored.size.height)
+                colored.draw(in: symbolRect)
+            } else {
+                let tinted = symbol.copy() as! NSImage
+                tinted.isTemplate = true
+                let symbolRect = NSRect(x: 0, y: (rect.height - tinted.size.height) / 2,
+                                        width: tinted.size.width, height: tinted.size.height)
+                tinted.draw(in: symbolRect)
+            }
+
+            // Draw red badge with count (top-right corner)
+            if count > 0 {
+                let badgeStr = "\(count)"
+                let badgeFont = NSFont.systemFont(ofSize: 8, weight: .bold)
+                let badgeAttrs: [NSAttributedString.Key: Any] = [
+                    .font: badgeFont,
+                    .foregroundColor: NSColor.white
+                ]
+                let textSize = (badgeStr as NSString).size(withAttributes: badgeAttrs)
+                let badgeDiameter = max(textSize.width + 4, 12.0)
+                let badgeRect = NSRect(x: rect.width - badgeDiameter,
+                                       y: rect.height - badgeDiameter,
+                                       width: badgeDiameter, height: badgeDiameter)
+                let path = NSBezierPath(ovalIn: badgeRect)
+                NSColor.systemRed.setFill()
+                path.fill()
+
+                let textRect = NSRect(x: badgeRect.midX - textSize.width / 2,
+                                      y: badgeRect.midY - textSize.height / 2,
+                                      width: textSize.width, height: textSize.height)
+                (badgeStr as NSString).draw(in: textRect, withAttributes: badgeAttrs)
+            }
+            return true
         }
+        image.isTemplate = false
+        button.image = image
         button.title = ""
     }
 }
